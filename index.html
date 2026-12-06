@@ -1,0 +1,1260 @@
+<!DOCTYPE html>
+<html lang="es" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ChordQuest — Desafío Auditivo de Acordes</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Inter & JetBrains Mono -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=JetBrains+Mono:wght@500;700;800&display=swap" rel="stylesheet">
+    <!-- FontAwesome Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                        mono: ['JetBrains Mono', 'monospace'],
+                    },
+                    colors: {
+                        cq: {
+                            950: '#09090d',
+                            900: '#111118',
+                            850: '#171721',
+                            800: '#222230',
+                            700: '#323246'
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        /* Custom animations for strings vibrating & feedback */
+        @keyframes stringVibrate {
+            0% { transform: translateY(0px); }
+            20% { transform: translateY(-2.5px); }
+            40% { transform: translateY(2.5px); }
+            60% { transform: translateY(-1.5px); }
+            80% { transform: translateY(1.5px); }
+            100% { transform: translateY(0px); }
+        }
+        .string-vibrating {
+            animation: stringVibrate 0.28s ease-in-out infinite;
+        }
+        @keyframes popIn {
+            0% { transform: scale(0.92); opacity: 0; }
+            100% { transform: scale(1); opacity: 1; }
+        }
+        .animate-pop {
+            animation: popIn 0.25s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+        }
+        @keyframes shakeWrong {
+            0%, 100% { transform: translateX(0); }
+            20%, 60% { transform: translateX(-6px); }
+            40%, 80% { transform: translateX(6px); }
+        }
+        .animate-shake {
+            animation: shakeWrong 0.35s ease-in-out;
+        }
+        /* Custom scrollbar */
+        ::-webkit-scrollbar { width: 6px; height: 6px; }
+        ::-webkit-scrollbar-track { background: #09090d; }
+        ::-webkit-scrollbar-thumb { background: #323246; border-radius: 3px; }
+        ::-webkit-scrollbar-thumb:hover { background: #f59e0b; }
+    </style>
+</head>
+<body class="bg-cq-950 text-zinc-100 font-sans min-h-screen flex flex-col selection:bg-amber-500 selection:text-zinc-950">
+
+    <!-- Top Studio Header -->
+    <header class="bg-cq-900/95 backdrop-blur-md border-b border-zinc-800/90 sticky top-0 z-40">
+        <div class="max-w-6xl mx-auto px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3">
+            <!-- Brand / Back to Map -->
+            <div class="flex items-center gap-3 cursor-pointer" onclick="Game.showLevelMap()">
+                <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-amber-400 via-amber-500 to-orange-600 flex items-center justify-center shadow-lg shadow-amber-500/20">
+                    <i class="fa-solid fa-guitar text-zinc-950 text-xl"></i>
+                </div>
+                <div>
+                    <div class="flex items-center gap-2">
+                        <h1 class="text-lg sm:text-xl font-black tracking-tight text-white">Chord<span class="text-amber-400">Quest</span></h1>
+                        <span class="hidden sm:inline-block text-[10px] font-mono uppercase tracking-widest px-2 py-0.5 rounded-full bg-indigo-500/20 text-indigo-300 border border-indigo-500/30">Ear Trainer</span>
+                    </div>
+                    <p class="text-[11px] text-zinc-400">Desafío Auditivo de Acordes</p>
+                </div>
+            </div>
+
+            <!-- Right Controls: Guitar Tone + Player Stats -->
+            <div class="flex items-center gap-2.5 sm:gap-4">
+                <!-- Guitar Timbre Selector -->
+                <div class="flex items-center gap-2 bg-cq-950 px-3 py-1.5 rounded-xl border border-zinc-800">
+                    <i class="fa-solid fa-sliders text-amber-400 text-xs"></i>
+                    <select id="tone-selector" onchange="AudioSynth.setTone(this.value)" aria-label="Timbre de guitarra"
+                        class="bg-transparent text-xs font-semibold text-zinc-200 focus:outline-none cursor-pointer">
+                        <option value="folk" class="bg-zinc-900">Acústica Folk</option>
+                        <option value="nylon" class="bg-zinc-900">Nylon Clásica</option>
+                        <option value="electric" class="bg-zinc-900">Eléctrica Limpia</option>
+                    </select>
+                </div>
+
+                <!-- XP & Stars Pill -->
+                <div class="flex items-center gap-3 bg-cq-950 px-3.5 py-1.5 rounded-xl border border-zinc-800">
+                    <div class="flex items-center gap-1.5" title="Estrellas totales obtenidas">
+                        <i class="fa-solid fa-star text-amber-400 text-xs"></i>
+                        <span id="header-total-stars" class="font-mono text-xs sm:text-sm font-extrabold text-white">0/24</span>
+                    </div>
+                    <div class="h-4 w-px bg-zinc-800"></div>
+                    <div class="flex items-center gap-1.5" title="Puntos de Experiencia">
+                        <span class="text-[10px] font-bold text-emerald-400">XP</span>
+                        <span id="header-total-xp" class="font-mono text-xs sm:text-sm font-extrabold text-emerald-400">0</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <!-- Toast Notification (Never use alert) -->
+    <div id="toast-banner" class="fixed bottom-5 right-5 z-50 transform translate-y-24 opacity-0 transition-all duration-300 pointer-events-none">
+        <div class="bg-cq-900 border border-amber-500/50 text-zinc-100 px-4 py-3 rounded-xl shadow-2xl flex items-center gap-3">
+            <i class="fa-solid fa-music text-amber-400"></i>
+            <span id="toast-text" class="text-xs sm:text-sm font-semibold">Sonido activado</span>
+        </div>
+    </div>
+
+    <!-- ======================================================================= -->
+    <!-- MAIN CONTENT CONTAINER                                                  -->
+    <!-- ======================================================================= -->
+    <main class="flex-grow max-w-6xl w-full mx-auto px-4 sm:px-6 py-6 sm:py-8">
+
+        <!-- =================================================================== -->
+        <!-- VIEW 1: LEVEL MAP & SELECTION                                       -->
+        <!-- =================================================================== -->
+        <section id="view-level-map" class="space-y-6 animate-pop">
+            <!-- Hero Banner -->
+            <div class="bg-gradient-to-r from-cq-900 via-cq-850 to-cq-900 border border-zinc-800 rounded-2xl p-6 sm:p-7 shadow-xl flex flex-col md:flex-row items-start md:items-center justify-between gap-6">
+                <div class="space-y-2 max-w-2xl">
+                    <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-amber-500/10 border border-amber-500/30 text-amber-400 text-xs font-bold">
+                        <i class="fa-solid fa-headphones"></i> Campaña Progresiva de Entrenamiento Auditivo
+                    </div>
+                    <h2 class="text-2xl sm:text-3xl font-black text-white tracking-tight">Domina el sonido de cada acorde</h2>
+                    <p class="text-sm text-zinc-400 leading-relaxed">
+                        Supera los 8 niveles progresivos. Escucha el acorde rasgueado o arpegiado, identifica su color armónico y analiza su diagrama y fórmula interválica tras cada jugada.
+                    </p>
+                </div>
+
+                <div class="flex flex-col sm:flex-row md:flex-col gap-2.5 w-full md:w-auto shrink-0">
+                    <button onclick="Game.startNextAvailableLevel()" class="bg-amber-500 hover:bg-amber-400 text-zinc-950 font-extrabold text-sm px-6 py-3.5 rounded-xl shadow-lg shadow-amber-500/20 flex items-center justify-center gap-2 transition transform active:scale-95">
+                        <i class="fa-solid fa-play"></i> Continuar Aventura
+                    </button>
+                    <div class="flex items-center justify-between gap-3 px-3 py-2 rounded-xl bg-cq-950 border border-zinc-800 text-xs">
+                        <span class="text-zinc-400">Desbloquear todos:</span>
+                        <label class="relative inline-flex items-center cursor-pointer">
+                            <input type="checkbox" id="sandbox-unlock-toggle" onchange="Game.toggleSandboxUnlock(this.checked)" class="sr-only peer">
+                            <div class="w-9 h-5 bg-zinc-700 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-emerald-500"></div>
+                        </label>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Levels Grid -->
+            <div id="levels-grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                <!-- Populated dynamically by JS -->
+            </div>
+        </section>
+
+        <!-- =================================================================== -->
+        <!-- VIEW 2: ACTIVE GAMEPLAY ARENA                                       -->
+        <!-- =================================================================== -->
+        <section id="view-gameplay" class="hidden max-w-4xl mx-auto space-y-5">
+            <!-- Top HUD: Back, Progress Bar, Hearts, Combo -->
+            <div class="bg-cq-900 border border-zinc-800 rounded-2xl p-4 shadow-lg">
+                <div class="flex flex-wrap items-center justify-between gap-3 mb-3">
+                    <button onclick="Game.showLevelMap()" class="text-xs font-bold text-zinc-400 hover:text-white flex items-center gap-1.5 bg-cq-950 px-3 py-1.5 rounded-lg border border-zinc-800 transition">
+                        <i class="fa-solid fa-arrow-left"></i> Niveles
+                    </button>
+
+                    <div class="text-center">
+                        <span id="hud-level-badge" class="text-xs font-mono font-bold text-amber-400 uppercase tracking-wider">Nivel 1</span>
+                        <h2 id="hud-level-title" class="text-sm sm:text-base font-extrabold text-white">Mayor vs. Menor</h2>
+                    </div>
+
+                    <!-- Hearts & Combo -->
+                    <div class="flex items-center gap-3">
+                        <div id="hud-combo-badge" class="hidden px-2.5 py-1 rounded-lg bg-indigo-500/20 border border-indigo-500/40 text-indigo-300 font-mono text-xs font-extrabold">
+                            x2 COMBO
+                        </div>
+                        <div id="hud-hearts" class="flex items-center gap-1 text-rose-500 text-base" title="Vidas restantes">
+                            <i class="fa-solid fa-heart"></i>
+                            <i class="fa-solid fa-heart"></i>
+                            <i class="fa-solid fa-heart"></i>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Question Progress Bar & Optional Timer -->
+                <div class="flex items-center gap-3">
+                    <span id="hud-q-counter" class="font-mono text-xs font-bold text-zinc-400 shrink-0">1 / 10</span>
+                    <div class="w-full h-2.5 bg-cq-950 rounded-full overflow-hidden border border-zinc-800">
+                        <div id="hud-progress-fill" class="h-full bg-gradient-to-r from-amber-500 to-emerald-400 transition-all duration-300" style="width: 10%"></div>
+                    </div>
+                    <!-- Optional Master Timer -->
+                    <div id="hud-timer-box" class="hidden items-center gap-1.5 font-mono text-xs font-extrabold text-amber-400 bg-cq-950 px-2.5 py-1 rounded-lg border border-zinc-800 shrink-0">
+                        <i class="fa-solid fa-stopwatch"></i>
+                        <span id="hud-timer-val">15s</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Sound Stage & Interactive Guitar Strings Visualizer -->
+            <div class="bg-cq-900 border border-zinc-800 rounded-2xl p-5 sm:p-6 shadow-xl relative overflow-hidden">
+                <!-- Interactive 6-String Visualizer -->
+                <div class="mb-5 bg-cq-950 border border-zinc-800/90 rounded-xl p-3.5 relative">
+                    <div class="flex items-center justify-between text-[11px] text-zinc-500 font-mono mb-2">
+                        <span>CUERDAS EN VIBRACIÓN</span>
+                        <span id="stage-status-label" class="text-emerald-400 font-bold">Listo para sonar</span>
+                    </div>
+                    <div id="strings-visualizer" class="space-y-2 py-1">
+                        <div class="guitar-vis-string h-[1.5px] bg-gradient-to-r from-zinc-600 via-amber-300/80 to-zinc-600 rounded-full"></div>
+                        <div class="guitar-vis-string h-[1.8px] bg-gradient-to-r from-zinc-600 via-amber-300/80 to-zinc-600 rounded-full"></div>
+                        <div class="guitar-vis-string h-[2.1px] bg-gradient-to-r from-zinc-600 via-amber-400/80 to-zinc-600 rounded-full"></div>
+                        <div class="guitar-vis-string h-[2.4px] bg-gradient-to-r from-zinc-600 via-amber-400/80 to-zinc-600 rounded-full"></div>
+                        <div class="guitar-vis-string h-[2.8px] bg-gradient-to-r from-zinc-600 via-amber-500/80 to-zinc-600 rounded-full"></div>
+                        <div class="guitar-vis-string h-[3.2px] bg-gradient-to-r from-zinc-600 via-amber-500/80 to-zinc-600 rounded-full"></div>
+                    </div>
+                </div>
+
+                <!-- Prompt Text -->
+                <div class="text-center mb-5">
+                    <p id="stage-prompt-text" class="text-base sm:text-lg font-extrabold text-white">
+                        Escucha el acorde e identifica su cualidad
+                    </p>
+                    <p id="stage-subprompt-text" class="text-xs text-zinc-400 mt-1">
+                        Usa las teclas <kbd class="px-1.5 py-0.5 bg-zinc-800 rounded text-zinc-300 font-mono">1-6</kbd> para responder rápido o <kbd class="px-1.5 py-0.5 bg-zinc-800 rounded text-zinc-300 font-mono">R</kbd> para repetir
+                    </p>
+                </div>
+
+                <!-- Playback Action Buttons -->
+                <div class="flex flex-wrap items-center justify-center gap-2.5">
+                    <button onclick="Game.playTargetChord('strum')" class="bg-amber-500 hover:bg-amber-400 text-zinc-950 font-extrabold text-xs sm:text-sm px-5 py-3 rounded-xl flex items-center gap-2 shadow-lg shadow-amber-500/20 transition transform active:scale-95">
+                        <i class="fa-solid fa-volume-high"></i> Rasgueo Normal
+                    </button>
+                    <button onclick="Game.playTargetChord('slow')" class="bg-cq-850 hover:bg-zinc-800 text-zinc-200 font-bold text-xs sm:text-sm px-4 py-3 rounded-xl flex items-center gap-2 border border-zinc-700 transition">
+                        <i class="fa-solid fa-water text-amber-400"></i> Rasgueo Lento
+                    </button>
+                    <button onclick="Game.playTargetChord('arpeggio')" class="bg-cq-850 hover:bg-zinc-800 text-zinc-200 font-bold text-xs sm:text-sm px-4 py-3 rounded-xl flex items-center gap-2 border border-zinc-700 transition">
+                        <i class="fa-solid fa-stairs text-emerald-400"></i> Arpegio (Nota a Nota)
+                    </button>
+                    <button id="btn-reference-note" onclick="Game.playReferencePitch()" class="bg-indigo-500/20 hover:bg-indigo-500/30 text-indigo-300 font-bold text-xs sm:text-sm px-4 py-3 rounded-xl flex items-center gap-2 border border-indigo-500/40 transition">
+                        <i class="fa-solid fa-tuning-fork"></i> Referencia: Do (C)
+                    </button>
+                </div>
+            </div>
+
+            <!-- Multiple Choice Options Grid -->
+            <div id="options-grid" class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <!-- Populated dynamically -->
+            </div>
+
+            <!-- Educational Feedback Drawer (Appears after answering) -->
+            <div id="feedback-panel" class="hidden bg-cq-900 border-2 rounded-2xl p-5 shadow-2xl animate-pop">
+                <div class="flex flex-col md:flex-row items-center justify-between gap-5">
+                    <!-- Left: Result & Theory Breakdown -->
+                    <div class="space-y-2.5 flex-grow text-center md:text-left">
+                        <div class="flex items-center justify-center md:justify-start gap-2.5">
+                            <span id="fb-status-icon" class="text-2xl"></span>
+                            <h3 id="fb-status-title" class="text-lg sm:text-xl font-black">¡Correcto!</h3>
+                        </div>
+
+                        <p id="fb-chord-desc" class="text-sm text-zinc-300">
+                            Sonó <strong class="text-white">La Menor (Am)</strong>
+                        </p>
+
+                        <!-- Interval Formula & Exact Notes -->
+                        <div class="flex flex-wrap items-center justify-center md:justify-start gap-2 pt-1">
+                            <span class="text-xs bg-cq-950 border border-zinc-800 px-2.5 py-1 rounded-lg font-mono text-amber-400">
+                                Fórmula: <strong id="fb-formula">1 - b3 - 5</strong>
+                            </span>
+                            <span class="text-xs bg-cq-950 border border-zinc-800 px-2.5 py-1 rounded-lg font-mono text-emerald-400">
+                                Notas: <strong id="fb-notes">A - C - E</strong>
+                            </span>
+                        </div>
+
+                        <!-- Ear Comparison Buttons -->
+                        <div class="flex flex-wrap items-center justify-center md:justify-start gap-2 pt-2">
+                            <button onclick="Game.playTargetChord('arpeggio')" class="text-xs font-bold bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 border border-emerald-500/40 px-3 py-2 rounded-xl flex items-center gap-1.5 transition">
+                                <i class="fa-solid fa-ear-listen"></i> Escuchar Correcto
+                            </button>
+                            <button id="btn-compare-wrong" onclick="Game.playWrongChoiceChord()" class="hidden text-xs font-bold bg-rose-500/15 hover:bg-rose-500/25 text-rose-300 border border-rose-500/40 px-3 py-2 rounded-xl flex items-center gap-1.5 transition">
+                                <i class="fa-solid fa-code-compare"></i> Comparar con tu elección
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Center: Mini Guitar Chord Diagram -->
+                    <div class="bg-cq-950 border border-zinc-800 rounded-xl p-2.5 shrink-0 flex flex-col items-center">
+                        <span id="fb-diagram-label" class="font-mono text-xs font-bold text-zinc-300 mb-1">Am</span>
+                        <div id="fb-diagram-svg"></div>
+                    </div>
+
+                    <!-- Right: Next Button -->
+                    <div class="w-full md:w-auto shrink-0">
+                        <button id="btn-next-question" onclick="Game.nextQuestion()" class="w-full md:w-auto bg-emerald-500 hover:bg-emerald-400 text-zinc-950 font-black text-sm px-6 py-4 rounded-xl shadow-lg shadow-emerald-500/20 flex items-center justify-center gap-2 transition transform active:scale-95">
+                            <span>Siguiente</span> <i class="fa-solid fa-arrow-right"></i>
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- =================================================================== -->
+        <!-- VIEW 3: LEVEL SUMMARY / GAME OVER SCREEN                            -->
+        <!-- =================================================================== -->
+        <section id="view-summary" class="hidden max-w-xl mx-auto animate-pop">
+            <div class="bg-cq-900 border border-zinc-800 rounded-3xl p-7 sm:p-9 shadow-2xl text-center space-y-6">
+                <div id="summary-badge-icon" class="w-20 h-20 mx-auto rounded-2xl bg-amber-500/15 border border-amber-500/40 flex items-center justify-center text-4xl text-amber-400 shadow-lg">
+                    <i class="fa-solid fa-trophy"></i>
+                </div>
+
+                <div>
+                    <span id="summary-subtitle" class="text-xs font-mono uppercase tracking-widest text-amber-400 font-bold">Nivel Completado</span>
+                    <h2 id="summary-title" class="text-2xl sm:text-3xl font-black text-white mt-1">¡Excelente Oído!</h2>
+                </div>
+
+                <!-- 3 Stars Display -->
+                <div id="summary-stars" class="flex items-center justify-center gap-3 text-4xl py-2">
+                    <i class="fa-solid fa-star text-amber-400"></i>
+                    <i class="fa-solid fa-star text-amber-400"></i>
+                    <i class="fa-solid fa-star text-zinc-700"></i>
+                </div>
+
+                <!-- Stats Grid -->
+                <div class="grid grid-cols-3 gap-3 bg-cq-950 border border-zinc-800 rounded-2xl p-4">
+                    <div>
+                        <span class="block text-[11px] uppercase text-zinc-500 font-bold">Precisión</span>
+                        <span id="summary-accuracy" class="font-mono text-xl font-black text-white">80%</span>
+                    </div>
+                    <div class="border-x border-zinc-800">
+                        <span class="block text-[11px] uppercase text-zinc-500 font-bold">Mejor Racha</span>
+                        <span id="summary-streak" class="font-mono text-xl font-black text-indigo-400">5</span>
+                    </div>
+                    <div>
+                        <span class="block text-[11px] uppercase text-zinc-500 font-bold">XP Ganada</span>
+                        <span id="summary-xp" class="font-mono text-xl font-black text-emerald-400">+180</span>
+                    </div>
+                </div>
+
+                <!-- Action Buttons -->
+                <div class="flex flex-col sm:flex-row gap-3 pt-2">
+                    <button onclick="Game.retryLevel()" class="flex-1 bg-cq-850 hover:bg-zinc-800 text-zinc-200 font-bold text-sm py-3.5 px-5 rounded-xl border border-zinc-700 flex items-center justify-center gap-2 transition">
+                        <i class="fa-solid fa-rotate-right"></i> Reintentar Nivel
+                    </button>
+                    <button id="summary-next-btn" onclick="Game.playNextLevelFromSummary()" class="flex-1 bg-amber-500 hover:bg-amber-400 text-zinc-950 font-black text-sm py-3.5 px-5 rounded-xl shadow-lg shadow-amber-500/20 flex items-center justify-center gap-2 transition">
+                        <span>Siguiente Nivel</span> <i class="fa-solid fa-arrow-right"></i>
+                    </button>
+                </div>
+                <button onclick="Game.showLevelMap()" class="text-xs font-semibold text-zinc-400 hover:text-white underline">
+                    Volver al mapa de niveles
+                </button>
+            </div>
+        </section>
+
+    </main>
+
+    <!-- ======================================================================= -->
+    <!-- JAVASCRIPT: AUDIO SYNTHESIZER, CHORD ENGINE & GAME STATE                -->
+    <!-- ======================================================================= -->
+    <script>
+        /**
+         * 1. KARPLUS-STRONG GUITAR PHYSICAL MODELING AUDIO SYNTHESIZER
+         */
+        const AudioSynth = (() => {
+            let ctx = null;
+            let masterGain = null;
+            let tone = 'folk'; // 'folk' | 'nylon' | 'electric'
+
+            function init() {
+                if (!ctx) {
+                    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+                    ctx = new AudioCtx();
+                    masterGain = ctx.createGain();
+                    masterGain.gain.value = 0.8;
+
+                    const compressor = ctx.createDynamicsCompressor();
+                    compressor.threshold.setValueAtTime(-16, ctx.currentTime);
+                    compressor.knee.setValueAtTime(20, ctx.currentTime);
+                    compressor.ratio.setValueAtTime(4, ctx.currentTime);
+                    compressor.attack.setValueAtTime(0.005, ctx.currentTime);
+                    compressor.release.setValueAtTime(0.15, ctx.currentTime);
+
+                    masterGain.connect(compressor);
+                    compressor.connect(ctx.destination);
+                }
+                if (ctx.state === 'suspended') {
+                    ctx.resume();
+                }
+            }
+
+            function setTone(newTone) {
+                tone = newTone;
+                const names = { folk: 'Acústica Folk', nylon: 'Nylon Clásica', electric: 'Eléctrica Limpia' };
+                showToast(`Timbre: ${names[newTone]}`);
+            }
+
+            function midiToFreq(midi) {
+                return 440 * Math.pow(2, (midi - 69) / 12);
+            }
+
+            function triggerStringAnimation(stringIndex, delayMs) {
+                setTimeout(() => {
+                    const strings = document.querySelectorAll('.guitar-vis-string');
+                    const el = strings[stringIndex];
+                    if (el) {
+                        el.classList.add('string-vibrating', 'brightness-150');
+                        setTimeout(() => {
+                            el.classList.remove('string-vibrating', 'brightness-150');
+                        }, 650);
+                    }
+                }, delayMs);
+            }
+
+            function playPluckedString(midi, duration = 2.2, delaySec = 0, stringIndex = 0) {
+                try {
+                    init();
+                    const now = ctx.currentTime + delaySec;
+                    const freq = midiToFreq(midi);
+                    const sampleRate = ctx.sampleRate;
+                    const period = Math.max(2, Math.round(sampleRate / freq));
+                    const totalSamples = Math.floor(sampleRate * duration);
+
+                    const buffer = ctx.createBuffer(1, totalSamples, sampleRate);
+                    const data = buffer.getChannelData(0);
+
+                    const delayLine = new Float32Array(period);
+                    for (let i = 0; i < period; i++) {
+                        const noise = Math.random() * 2 - 1;
+                        // Nylon has softer pluck excitation
+                        const shape = tone === 'nylon' ? Math.sin((Math.PI * i) / period) : Math.pow(Math.sin((Math.PI * i) / period), 0.7);
+                        delayLine[i] = noise * shape;
+                    }
+
+                    const baseDecay = tone === 'nylon' ? 0.990 : tone === 'folk' ? 0.994 : 0.996;
+                    const decay = Math.min(0.9986, baseDecay + (midi - 40) * 0.0001);
+
+                    let idx = 0;
+                    for (let i = 0; i < totalSamples; i++) {
+                        const nextIdx = (idx + 1) % period;
+                        const avg = 0.5 * (delayLine[idx] + delayLine[nextIdx]) * decay;
+                        delayLine[idx] = avg;
+                        data[i] = avg;
+                        idx = nextIdx;
+                    }
+
+                    const source = ctx.createBufferSource();
+                    source.buffer = buffer;
+
+                    const filter = ctx.createBiquadFilter();
+                    filter.type = 'lowpass';
+                    if (tone === 'nylon') {
+                        filter.frequency.setValueAtTime(1900, now);
+                        filter.frequency.exponentialRampToValueAtTime(650, now + duration);
+                    } else if (tone === 'folk') {
+                        filter.frequency.setValueAtTime(3400, now);
+                        filter.frequency.exponentialRampToValueAtTime(950, now + duration);
+                    } else {
+                        filter.frequency.setValueAtTime(2600, now);
+                        filter.Q.value = 1.6;
+                    }
+
+                    const gain = ctx.createGain();
+                    gain.gain.setValueAtTime(0.001, now);
+                    gain.gain.linearRampToValueAtTime(0.68, now + 0.008);
+                    gain.gain.exponentialRampToValueAtTime(0.0008, now + duration);
+
+                    source.connect(filter);
+                    filter.connect(gain);
+                    gain.connect(masterGain);
+
+                    source.start(now);
+                    source.stop(now + duration);
+
+                    triggerStringAnimation(stringIndex, delaySec * 1000);
+                } catch (err) {
+                    console.error('Audio error:', err);
+                }
+            }
+
+            function playChord(midiNotes, style = 'strum') {
+                init();
+                const stepSec = style === 'strum' ? 0.045 : style === 'slow' ? 0.14 : 0.28;
+                const duration = style === 'arpeggio' ? 2.4 : 2.3;
+
+                const statusLabel = document.getElementById('stage-status-label');
+                if (statusLabel) {
+                    statusLabel.textContent = style === 'arpeggio' ? 'Arpegiando...' : 'Sonando acorde...';
+                    clearTimeout(window._statusTimer);
+                    window._statusTimer = setTimeout(() => {
+                        statusLabel.textContent = 'Listo para responder';
+                    }, (midiNotes.length * stepSec + 0.6) * 1000);
+                }
+
+                midiNotes.forEach((midi, idx) => {
+                    // Map note index visually across the 6 strings (from low 5 down to high 0)
+                    const visString = Math.max(0, 5 - idx);
+                    playPluckedString(midi, duration, idx * stepSec, visString);
+                });
+            }
+
+            return { init, setTone, playPluckedString, playChord };
+        })();
+
+        /**
+         * 2. CHORD DEFINITIONS, VOICINGS & SVG DIAGRAM GENERATOR
+         */
+        const NOTES_SHARP = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
+        const NOTES_ES = {
+            'C': 'Do', 'C#': 'Do#', 'D': 'Re', 'D#': 'Re#', 'E': 'Mi', 'F': 'Fa',
+            'F#': 'Fa#', 'G': 'Sol', 'G#': 'Sol#', 'A': 'La', 'A#': 'La#', 'B': 'Si'
+        };
+
+        const CHORD_CATALOG = {
+            maj:   { id: 'maj',   name: 'Mayor',            short: '',      formula: '1 - 3 - 5',       intervals: [0, 4, 7],     desc: 'Brillante, estable y alegre' },
+            min:   { id: 'min',   name: 'Menor',            short: 'm',     formula: '1 - b3 - 5',      intervals: [0, 3, 7],     desc: 'Melancólico, introspectivo y suave' },
+            dim:   { id: 'dim',   name: 'Disminuido',      short: 'dim',   formula: '1 - b3 - b5',     intervals: [0, 3, 6],     desc: 'Tenso, cerrado e inestable' },
+            aug:   { id: 'aug',   name: 'Aumentado',        short: 'aug',   formula: '1 - 3 - #5',      intervals: [0, 4, 8],     desc: 'Onírico, misterioso y expansivo' },
+            sus2:  { id: 'sus2',  name: 'Suspendido 2',     short: 'sus2',  formula: '1 - 2 - 5',       intervals: [0, 2, 7],     desc: 'Abierto, moderno y aireado (sin 3ra)' },
+            sus4:  { id: 'sus4',  name: 'Suspendido 4',     short: 'sus4',  formula: '1 - 4 - 5',       intervals: [0, 5, 7],     desc: 'Expectante, pide resolver a Mayor' },
+            maj7:  { id: 'maj7',  name: 'Mayor 7 (Maj7)',   short: 'maj7',  formula: '1 - 3 - 5 - 7',   intervals: [0, 4, 7, 11], desc: 'Sofisticado, cálido y jazzístico' },
+            dom7:  { id: 'dom7',  name: 'Dominante 7 (7)',  short: '7',     formula: '1 - 3 - 5 - b7',  intervals: [0, 4, 7, 10], desc: 'Bluesero, con fuerte tensión hacia la tónica' },
+            min7:  { id: 'min7',  name: 'Menor 7 (m7)',     short: 'm7',    formula: '1 - b3 - 5 - b7', intervals: [0, 3, 7, 10], desc: 'Relajado, soul, R&B y suave' },
+            m7b5:  { id: 'm7b5',  name: 'Semidisminuido',   short: 'm7b5',  formula: '1 - b3 - b5 - b7',intervals: [0, 3, 6, 10], desc: 'Dramático, típico del ii grado menor' },
+            dim7:  { id: 'dim7',  name: 'Disminuido 7',     short: 'dim7',  formula: '1 - b3 - b5 - bb7',intervals:[0, 3, 6, 9],  desc: 'Simétrico, teatral y de máxima tensión' },
+            mMaj7: { id: 'mMaj7', name: 'Menor Maj7',       short: 'm(maj7)',formula:'1 - b3 - 5 - 7',  intervals: [0, 3, 7, 11], desc: 'Cinematográfico, misterioso ("acorde espía")' },
+            add9:  { id: 'add9',  name: 'Añadida 9 (add9)', short: 'add9',  formula: '1 - 3 - 5 - 9',   intervals: [0, 4, 7, 14], desc: 'Luminoso, pop acústico y cristalino' },
+            maj9:  { id: 'maj9',  name: 'Mayor 9 (Maj9)',   short: 'maj9',  formula: '1 - 3 - 5 - 7 - 9',intervals:[0, 4, 7, 11, 14],desc:'Exuberante, neo-soul y envolvente' },
+            min9:  { id: 'min9',  name: 'Menor 9 (m9)',     short: 'm9',    formula: '1 - b3 - 5 - b7 - 9',intervals:[0, 3, 7, 10, 14],desc:'Profundo, lo-fi y melancólico' },
+            six:   { id: 'six',   name: 'Sexta Mayor (6)',  short: '6',     formula: '1 - 3 - 5 - 6',   intervals: [0, 4, 7, 9],  desc: 'Dulce, vintage y bossa nova' },
+            m6:    { id: 'm6',    name: 'Menor Sexta (m6)', short: 'm6',    formula: '1 - b3 - 5 - 6',  intervals: [0, 3, 7, 9],  desc: 'Nostálgico, gypsy jazz y noir' }
+        };
+
+        // Movable Guitar Fretboard Templates (Strings 6 to 1: -1 = muted, 0 = root fret)
+        const FRET_TEMPLATES = {
+            maj:   { baseStr: 6, offsets: [0, 2, 2, 1, 0, 0] },
+            min:   { baseStr: 6, offsets: [0, 2, 2, 0, 0, 0] },
+            dim:   { baseStr: 5, offsets: [-1, 0, 1, 2, 1, -1] },
+            aug:   { baseStr: 6, offsets: [0, 3, 2, 1, 1, -1] },
+            sus2:  { baseStr: 5, offsets: [-1, 0, 2, 2, 0, 0] },
+            sus4:  { baseStr: 5, offsets: [-1, 0, 2, 2, 3, 0] },
+            maj7:  { baseStr: 5, offsets: [-1, 0, 2, 1, 2, 0] },
+            dom7:  { baseStr: 6, offsets: [0, 2, 0, 1, 0, 0] },
+            min7:  { baseStr: 5, offsets: [-1, 0, 2, 0, 1, 0] },
+            m7b5:  { baseStr: 5, offsets: [-1, 0, 1, 0, 1, -1] },
+            dim7:  { baseStr: 5, offsets: [-1, 0, 1, -1, 1, -1] },
+            mMaj7: { baseStr: 5, offsets: [-1, 0, 2, 1, 1, 0] },
+            add9:  { baseStr: 5, offsets: [-1, 0, 2, 4, 2, 0] },
+            maj9:  { baseStr: 5, offsets: [-1, 0, -1, 1, 0, 0] },
+            min9:  { baseStr: 5, offsets: [-1, 0, -1, 0, 0, 0] },
+            six:   { baseStr: 6, offsets: [0, -1, 2, 1, 2, -1] },
+            m6:    { baseStr: 6, offsets: [0, -1, 2, 0, 2, -1] }
+        };
+
+        /**
+         * Builds playable guitar MIDI notes & fret positions for any root (0-11) and chord quality
+         */
+        function buildChordInstance(rootIdx, qualityId) {
+            const def = CHORD_CATALOG[qualityId];
+            const tpl = FRET_TEMPLATES[qualityId] || FRET_TEMPLATES.maj;
+
+            // Compute exact MIDI notes for clean, unmistakable harmonic recognition on guitar
+            const baseMidi = 48 + rootIdx; // C3..B3 range
+            const midiNotes = def.intervals.map(semi => baseMidi + semi);
+            // Add octave reinforcement on top for 3-note triads so it sounds full like a 4-5 string guitar strum
+            if (midiNotes.length === 3) {
+                midiNotes.push(baseMidi + 12);
+            }
+
+            // Compute fret diagram numbers
+            const openBaseNote = tpl.baseStr === 6 ? 4 : 9; // E=4, A=9
+            const rootFret = (rootIdx - openBaseNote + 12) % 12;
+            const frets = tpl.offsets.map(off => off === -1 ? -1 : rootFret + off);
+
+            const noteNames = def.intervals.map(semi => NOTES_SHARP[(rootIdx + semi) % 12]);
+            const rootName = NOTES_SHARP[rootIdx];
+
+            return {
+                rootIdx,
+                rootName,
+                qualityId,
+                fullSymbol: `${rootName}${def.short}`,
+                fullTitle: `${rootName} ${def.name}`,
+                qualityName: def.name,
+                formula: def.formula,
+                desc: def.desc,
+                noteNames,
+                midiNotes,
+                frets
+            };
+        }
+
+        function generateMiniDiagramSVG(frets) {
+            const active = frets.filter(f => f > 0);
+            const minF = active.length ? Math.min(...active) : 1;
+            const maxF = active.length ? Math.max(...active) : 4;
+            const startFret = maxF <= 4 ? 1 : minF;
+
+            const w = 114, h = 118, left = 20, top = 20, sGap = 15, fGap = 20;
+            let svg = `<svg viewBox="0 0 ${w} ${h}" class="w-28 h-28 select-none">`;
+
+            if (startFret > 1) {
+                svg += `<text x="3" y="${top + 14}" fill="#f59e0b" font-size="10" font-weight="800" font-family="monospace">${startFret}fr</text>`;
+            } else {
+                svg += `<rect x="${left}" y="${top - 2.5}" width="${sGap * 5}" height="3.5" fill="#e4e4e7" rx="1"/>`;
+            }
+
+            for (let f = 0; f <= 4; f++) {
+                const y = top + f * fGap;
+                svg += `<line x1="${left}" y1="${y}" x2="${left + sGap * 5}" y2="${y}" stroke="#3f3f46" stroke-width="1.3"/>`;
+            }
+
+            for (let s = 0; s < 6; s++) {
+                const x = left + s * sGap;
+                svg += `<line x1="${x}" y1="${top}" x2="${x}" y2="${top + fGap * 4}" stroke="#71717a" stroke-width="${1.6 - s * 0.12}"/>`;
+                const val = frets[s];
+                if (val === -1) {
+                    svg += `<text x="${x}" y="${top - 6}" text-anchor="middle" fill="#f43f5e" font-size="10" font-weight="bold">×</text>`;
+                } else if (val === 0) {
+                    svg += `<circle cx="${x}" cy="${top - 9}" r="3.2" fill="none" stroke="#10b981" stroke-width="1.5"/>`;
+                } else {
+                    const rel = val - startFret + 1;
+                    if (rel >= 1 && rel <= 4) {
+                        const cy = top + (rel - 0.5) * fGap;
+                        svg += `<circle cx="${x}" cy="${cy}" r="5.8" fill="#f59e0b"/>`;
+                    }
+                }
+            }
+            svg += `</svg>`;
+            return svg;
+        }
+
+        /**
+         * 3. 8 PROGRESSIVE CAMPAIGN LEVELS CONFIGURATION
+         */
+        const LEVELS = [
+            {
+                id: 1,
+                title: 'Mayor vs. Menor (2 Opciones)',
+                subtitle: 'Elige entre 2 acordes completos (ej. C vs Cm)',
+                icon: 'fa-scale-balanced',
+                color: 'emerald',
+                optionsCount: 2,
+                varyRoot: false, // Mantiene misma fundamental en las 2 opciones para enfoque claro
+                rootsPool: [0, 7, 2, 9, 4, 5], // C, G, D, A, E, F
+                questionsCount: 10,
+                pool: ['maj', 'min'],
+                timed: false
+            },
+            {
+                id: 2,
+                title: 'Tríadas Básicas (3 Opciones)',
+                subtitle: '3 acordes completos: Mayor, Menor, Disminuido y Aumentado',
+                icon: 'fa-shapes',
+                color: 'amber',
+                optionsCount: 3,
+                varyRoot: true,
+                rootsPool: [0, 2, 4, 5, 7, 9],
+                questionsCount: 10,
+                pool: ['maj', 'min', 'dim', 'aug'],
+                timed: false
+            },
+            {
+                id: 3,
+                title: 'Acordes Suspendidos (3 Opciones)',
+                subtitle: '3 acordes completos incluyendo Sus2 y Sus4',
+                icon: 'fa-wind',
+                color: 'sky',
+                optionsCount: 3,
+                varyRoot: true,
+                rootsPool: [0, 2, 4, 5, 7, 9, 11],
+                questionsCount: 10,
+                pool: ['maj', 'min', 'sus2', 'sus4'],
+                timed: false
+            },
+            {
+                id: 4,
+                title: 'Séptimas Básicas (4 Opciones)',
+                subtitle: '4 acordes completos con Maj7, Dominante 7 y Menor 7',
+                icon: 'fa-layer-group',
+                color: 'indigo',
+                optionsCount: 4,
+                varyRoot: true,
+                rootsPool: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11],
+                questionsCount: 10,
+                pool: ['maj7', 'dom7', 'min7'],
+                timed: false
+            },
+            {
+                id: 5,
+                title: 'Séptimas Avanzadas (4 Opciones)',
+                subtitle: '4 acordes completos: m7, m7b5, dim7 y m(maj7)',
+                icon: 'fa-bolt',
+                color: 'purple',
+                optionsCount: 4,
+                varyRoot: true,
+                rootsPool: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11],
+                questionsCount: 10,
+                pool: ['min7', 'm7b5', 'dim7', 'mMaj7'],
+                timed: false
+            },
+            {
+                id: 6,
+                title: 'Novenas y Sextas (5 Opciones)',
+                subtitle: '5 acordes completos: add9, maj9, m9, 6 y m6',
+                icon: 'fa-wand-magic-sparkles',
+                color: 'pink',
+                optionsCount: 5,
+                varyRoot: true,
+                rootsPool: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11],
+                questionsCount: 10,
+                pool: ['add9', 'maj9', 'min9', 'six', 'm6'],
+                timed: false
+            },
+            {
+                id: 7,
+                title: 'Oído Relativo Total (5 Opciones)',
+                subtitle: '5 acordes completos cambiando tónica y especie',
+                icon: 'fa-bullseye',
+                color: 'orange',
+                optionsCount: 5,
+                varyRoot: true,
+                rootsPool: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11],
+                questionsCount: 10,
+                pool: ['maj', 'min', 'sus4', 'dom7', 'maj7', 'min7'],
+                timed: false
+            },
+            {
+                id: 8,
+                title: 'Modo Maestro (6 Opciones)',
+                subtitle: '6 acordes completos mezclados + Reloj (18s)',
+                icon: 'fa-crown',
+                color: 'amber',
+                optionsCount: 6,
+                varyRoot: true,
+                rootsPool: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11],
+                questionsCount: 10,
+                pool: ['maj', 'min', 'dim', 'aug', 'sus2', 'sus4', 'maj7', 'dom7', 'min7', 'm7b5', 'add9', 'six'],
+                timed: true
+            }
+        ];
+
+        /**
+         * 4. GAME ENGINE & PERSISTENT PROGRESS
+         */
+        const Game = (() => {
+            const STORAGE_KEY = 'chordquest_save_v1';
+            let saveData = {
+                unlockedLevel: 1,
+                stars: {}, // { levelId: 0..3 }
+                xp: 0,
+                sandboxAll: false
+            };
+
+            // Active Session State
+            let activeLevel = null;
+            let currentQuestionIdx = 0;
+            let lives = 3;
+            let combo = 0;
+            let maxCombo = 0;
+            let correctCount = 0;
+            let sessionXP = 0;
+            let answered = false;
+
+            let currentTargetChord = null;
+            let wrongChosenChord = null;
+            let currentOptions = []; // Array of { id, label, sublabel, chordObj }
+            let timerInterval = null;
+            let timeLeft = 18;
+
+            function loadSave() {
+                try {
+                    const raw = localStorage.getItem(STORAGE_KEY);
+                    if (raw) {
+                        saveData = { ...saveData, ...JSON.parse(raw) };
+                    }
+                } catch (e) {
+                    console.warn('Could not read localStorage', e);
+                }
+                document.getElementById('sandbox-unlock-toggle').checked = !!saveData.sandboxAll;
+                updateHeaderStats();
+            }
+
+            function persistSave() {
+                try {
+                    localStorage.setItem(STORAGE_KEY, JSON.stringify(saveData));
+                } catch (e) {
+                    console.warn('Could not write localStorage', e);
+                }
+                updateHeaderStats();
+            }
+
+            function updateHeaderStats() {
+                const totalStars = Object.values(saveData.stars).reduce((acc, v) => acc + v, 0);
+                document.getElementById('header-total-stars').textContent = `${totalStars}/${LEVELS.length * 3}`;
+                document.getElementById('header-total-xp').textContent = saveData.xp;
+            }
+
+            function toggleSandboxUnlock(checked) {
+                saveData.sandboxAll = checked;
+                persistSave();
+                renderLevelMap();
+                showToast(checked ? 'Todos los niveles desbloqueados' : 'Modo progresivo restaurado');
+            }
+
+            function switchView(viewId) {
+                clearInterval(timerInterval);
+                ['view-level-map', 'view-gameplay', 'view-summary'].forEach(id => {
+                    document.getElementById(id).classList.add('hidden');
+                });
+                document.getElementById(viewId).classList.remove('hidden');
+            }
+
+            function showLevelMap() {
+                switchView('view-level-map');
+                renderLevelMap();
+            }
+
+            function renderLevelMap() {
+                const grid = document.getElementById('levels-grid');
+                grid.innerHTML = LEVELS.map(lvl => {
+                    const isUnlocked = saveData.sandboxAll || lvl.id <= saveData.unlockedLevel;
+                    const earnedStars = saveData.stars[lvl.id] || 0;
+
+                    const starsHTML = [1, 2, 3].map(s =>
+                        `<i class="fa-solid fa-star ${s <= earnedStars ? 'text-amber-400' : 'text-zinc-700'}"></i>`
+                    ).join('');
+
+                    return `
+                        <div onclick="${isUnlocked ? `Game.startLevel(${lvl.id})` : ''}"
+                            class="relative rounded-2xl p-5 border transition-all flex flex-col justify-between ${
+                                isUnlocked
+                                    ? 'bg-cq-900 hover:bg-cq-850 border-zinc-800 hover:border-amber-500/60 cursor-pointer shadow-lg hover:-translate-y-1'
+                                    : 'bg-cq-950/60 border-zinc-900 opacity-60 cursor-not-allowed'
+                            }">
+                            <div>
+                                <div class="flex items-center justify-between mb-3">
+                                    <span class="font-mono text-xs font-extrabold px-2.5 py-1 rounded-lg ${
+                                        isUnlocked ? 'bg-amber-500/15 text-amber-400 border border-amber-500/30' : 'bg-zinc-900 text-zinc-500'
+                                    }">NIVEL ${lvl.id}</span>
+                                    <div class="flex items-center gap-1 text-xs">
+                                        ${isUnlocked ? starsHTML : '<i class="fa-solid fa-lock text-zinc-600"></i>'}
+                                    </div>
+                                </div>
+
+                                <div class="w-10 h-10 rounded-xl ${isUnlocked ? 'bg-zinc-800 text-amber-400' : 'bg-zinc-900 text-zinc-600'} flex items-center justify-center text-lg mb-3">
+                                    <i class="fa-solid ${lvl.icon}"></i>
+                                </div>
+
+                                <h3 class="text-base font-extrabold text-white">${lvl.title}</h3>
+                                <p class="text-xs text-zinc-400 mt-1 leading-relaxed">${lvl.subtitle}</p>
+                            </div>
+
+                            <div class="mt-4 pt-3 border-t border-zinc-800/80 flex items-center justify-between text-xs">
+                                <span class="text-zinc-500 font-mono">${lvl.questionsCount} preguntas</span>
+                                <span class="font-bold ${isUnlocked ? 'text-emerald-400' : 'text-zinc-600'}">
+                                    ${isUnlocked ? (earnedStars > 0 ? 'Jugar de nuevo →' : 'Comenzar →') : 'Bloqueado'}
+                                </span>
+                            </div>
+                        </div>
+                    `;
+                }).join('');
+            }
+
+            function startNextAvailableLevel() {
+                const targetId = Math.min(LEVELS.length, saveData.unlockedLevel);
+                startLevel(targetId);
+            }
+
+            function startLevel(levelId) {
+                AudioSynth.init();
+                activeLevel = LEVELS.find(l => l.id === levelId) || LEVELS[0];
+                currentQuestionIdx = 0;
+                lives = 3;
+                combo = 0;
+                maxCombo = 0;
+                correctCount = 0;
+                sessionXP = 0;
+
+                document.getElementById('hud-level-badge').textContent = `Nivel ${activeLevel.id}`;
+                document.getElementById('hud-level-title').textContent = activeLevel.title;
+                document.getElementById('hud-timer-box').classList.toggle('hidden', !activeLevel.timed);
+                document.getElementById('hud-timer-box').classList.toggle('flex', activeLevel.timed);
+
+                switchView('view-gameplay');
+                loadQuestion();
+            }
+
+            function updateHUD() {
+                // Hearts
+                const heartsEl = document.getElementById('hud-hearts');
+                heartsEl.innerHTML = [1, 2, 3].map(h =>
+                    `<i class="fa-solid fa-heart ${h <= lives ? 'text-rose-500' : 'text-zinc-800'} transition-all"></i>`
+                ).join('');
+
+                // Combo
+                const comboEl = document.getElementById('hud-combo-badge');
+                if (combo >= 2) {
+                    comboEl.textContent = `x${combo} RACHA 🔥`;
+                    comboEl.classList.remove('hidden');
+                } else {
+                    comboEl.classList.add('hidden');
+                }
+
+                // Progress bar
+                const qNum = currentQuestionIdx + 1;
+                document.getElementById('hud-q-counter').textContent = `${qNum} / ${activeLevel.questionsCount}`;
+                const pct = (currentQuestionIdx / activeLevel.questionsCount) * 100;
+                document.getElementById('hud-progress-fill').style.width = `${pct}%`;
+            }
+
+            function startQuestionTimer() {
+                clearInterval(timerInterval);
+                if (!activeLevel.timed) return;
+                timeLeft = 18;
+                const valEl = document.getElementById('hud-timer-val');
+                valEl.textContent = `${timeLeft}s`;
+                valEl.classList.remove('text-rose-400');
+
+                timerInterval = setInterval(() => {
+                    timeLeft--;
+                    valEl.textContent = `${timeLeft}s`;
+                    if (timeLeft <= 5) valEl.classList.add('text-rose-400');
+                    if (timeLeft <= 0) {
+                        clearInterval(timerInterval);
+                        if (!answered) {
+                            handleAnswer('__TIMEOUT__');
+                        }
+                    }
+                }, 1000);
+            }
+
+            function loadQuestion() {
+                answered = false;
+                wrongChosenChord = null;
+                updateHUD();
+
+                document.getElementById('feedback-panel').classList.add('hidden');
+
+                // Pick random root from level rootsPool and target quality from level pool
+                const rootPool = activeLevel.rootsPool || [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11];
+                const rootIdx = rootPool[Math.floor(Math.random() * rootPool.length)];
+                const targetQuality = activeLevel.pool[Math.floor(Math.random() * activeLevel.pool.length)];
+                currentTargetChord = buildChordInstance(rootIdx, targetQuality);
+
+                const totalOptions = activeLevel.optionsCount || 2;
+                document.getElementById('stage-prompt-text').textContent =
+                    `Escucha la referencia Do (C) y elige cuál de los ${totalOptions} acordes suena:`;
+
+                // Build unique full-chord options (e.g., "C — Do Mayor", "Am — La Menor")
+                const correctId = `${rootIdx}_${targetQuality}`;
+                currentOptions = [{
+                    id: correctId,
+                    symbol: currentTargetChord.fullSymbol,
+                    spanishName: `${NOTES_ES[currentTargetChord.rootName]} ${currentTargetChord.qualityName}`,
+                    formula: currentTargetChord.formula,
+                    chordObj: currentTargetChord
+                }];
+
+                let safetyCounter = 0;
+                while (currentOptions.length < totalOptions && safetyCounter < 100) {
+                    safetyCounter++;
+                    let candRoot = rootIdx;
+                    if (activeLevel.varyRoot && Math.random() > 0.35) {
+                        candRoot = rootPool[Math.floor(Math.random() * rootPool.length)];
+                    }
+                    const candQuality = activeLevel.pool[Math.floor(Math.random() * activeLevel.pool.length)];
+                    const candId = `${candRoot}_${candQuality}`;
+
+                    if (!currentOptions.some(o => o.id === candId)) {
+                        const cObj = buildChordInstance(candRoot, candQuality);
+                        currentOptions.push({
+                            id: candId,
+                            symbol: cObj.fullSymbol,
+                            spanishName: `${NOTES_ES[cObj.rootName]} ${cObj.qualityName}`,
+                            formula: cObj.formula,
+                            chordObj: cObj
+                        });
+                    }
+                }
+
+                // Shuffle options randomly
+                currentOptions.sort(() => Math.random() - 0.5);
+
+                // Render Option Buttons
+                const optGrid = document.getElementById('options-grid');
+                optGrid.className = totalOptions <= 2
+                    ? 'grid grid-cols-1 sm:grid-cols-2 gap-4'
+                    : totalOptions <= 4
+                        ? 'grid grid-cols-1 sm:grid-cols-2 gap-3'
+                        : 'grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3';
+
+                optGrid.innerHTML = currentOptions.map((opt, idx) => `
+                    <button id="opt-btn-${opt.id}" onclick="Game.handleAnswer('${opt.id}')"
+                        class="option-card bg-cq-900 hover:bg-cq-850 border-2 border-zinc-800 hover:border-amber-500/70 rounded-2xl p-4 text-left transition-all flex items-center justify-between gap-3 group shadow-md">
+                        <div class="flex items-center gap-3.5 min-w-0">
+                            <div class="w-14 h-12 rounded-xl bg-cq-950 border border-zinc-800 group-hover:border-amber-500/40 flex items-center justify-center shrink-0">
+                                <span class="font-mono text-base sm:text-lg font-black text-amber-400">${opt.symbol}</span>
+                            </div>
+                            <div class="truncate">
+                                <div class="text-sm sm:text-base font-extrabold text-white group-hover:text-amber-300 transition truncate">${opt.spanishName}</div>
+                                <div class="text-[11px] font-mono text-zinc-400 mt-0.5">Fórmula: ${opt.formula}</div>
+                            </div>
+                        </div>
+                        <span class="w-7 h-7 rounded-lg bg-cq-950 border border-zinc-800 font-mono text-xs font-bold text-zinc-500 group-hover:text-amber-400 flex items-center justify-center shrink-0">
+                            ${idx + 1}
+                        </span>
+                    </button>
+                `).join('');
+
+                // Play reference Do (C) followed by the target chord so relative pitch is always fair
+                AudioSynth.playPluckedString(60, 1.0, 0, 2);
+                setTimeout(() => playTargetChord('strum'), 780);
+
+                startQuestionTimer();
+            }
+
+            function playReferencePitch() {
+                // C4 (MIDI 60) reference
+                AudioSynth.playPluckedString(60, 1.4, 0, 2);
+                showToast('Nota de referencia: Do (C)');
+            }
+
+            function playTargetChord(style = 'strum') {
+                if (!currentTargetChord) return;
+                AudioSynth.playChord(currentTargetChord.midiNotes, style);
+            }
+
+            function playWrongChoiceChord() {
+                if (!wrongChosenChord) return;
+                AudioSynth.playChord(wrongChosenChord.midiNotes, 'arpeggio');
+            }
+
+            function handleAnswer(selectedId) {
+                if (answered) return;
+                answered = true;
+                clearInterval(timerInterval);
+
+                const correctId = `${currentTargetChord.rootIdx}_${currentTargetChord.qualityId}`;
+
+                const isCorrect = selectedId === correctId;
+                const fbPanel = document.getElementById('feedback-panel');
+                const fbIcon = document.getElementById('fb-status-icon');
+                const fbTitle = document.getElementById('fb-status-title');
+                const compareBtn = document.getElementById('btn-compare-wrong');
+
+                // Highlight buttons
+                document.querySelectorAll('.option-card').forEach(btn => {
+                    btn.classList.remove('hover:bg-cq-850', 'hover:border-amber-500/70');
+                    btn.classList.add('cursor-default');
+                });
+
+                const correctBtn = document.getElementById(`opt-btn-${correctId}`);
+                if (correctBtn) {
+                    correctBtn.classList.remove('border-zinc-800');
+                    correctBtn.classList.add('bg-emerald-500/15', 'border-emerald-500', 'ring-2', 'ring-emerald-500/40');
+                }
+
+                if (isCorrect) {
+                    correctCount++;
+                    combo++;
+                    if (combo > maxCombo) maxCombo = combo;
+                    const gained = 20 + (combo > 1 ? combo * 5 : 0);
+                    sessionXP += gained;
+
+                    fbPanel.className = 'bg-cq-900 border-2 border-emerald-500/60 rounded-2xl p-5 shadow-2xl animate-pop';
+                    fbIcon.innerHTML = '<i class="fa-solid fa-circle-check text-emerald-400"></i>';
+                    fbTitle.textContent = `¡Correcto! (+${gained} XP)`;
+                    fbTitle.className = 'text-lg sm:text-xl font-black text-emerald-400';
+                    compareBtn.classList.add('hidden');
+                } else {
+                    combo = 0;
+                    lives--;
+                    const chosenOpt = currentOptions.find(o => o.id === selectedId);
+                    wrongChosenChord = chosenOpt ? chosenOpt.chordObj : null;
+
+                    const wrongBtn = document.getElementById(`opt-btn-${selectedId}`);
+                    if (wrongBtn) {
+                        wrongBtn.classList.remove('border-zinc-800');
+                        wrongBtn.classList.add('bg-rose-500/15', 'border-rose-500', 'animate-shake');
+                    }
+
+                    fbPanel.className = 'bg-cq-900 border-2 border-rose-500/60 rounded-2xl p-5 shadow-2xl animate-pop';
+                    fbIcon.innerHTML = '<i class="fa-solid fa-circle-xmark text-rose-400"></i>';
+                    fbTitle.textContent = selectedId === '__TIMEOUT__' ? '¡Se acabó el tiempo!' : '¡Casi! Escucha la diferencia';
+                    fbTitle.className = 'text-lg sm:text-xl font-black text-rose-400';
+
+                    if (wrongChosenChord) {
+                        compareBtn.classList.remove('hidden');
+                    } else {
+                        compareBtn.classList.add('hidden');
+                    }
+                }
+
+                // Populate Educational Breakdown
+                const spanishFull = `${NOTES_ES[currentTargetChord.rootName]} ${currentTargetChord.qualityName}`;
+                document.getElementById('fb-chord-desc').innerHTML =
+                    `Acorde: <strong class="text-white">${spanishFull} (${currentTargetChord.fullSymbol})</strong> — <span class="text-zinc-400">${currentTargetChord.desc}</span>`;
+                document.getElementById('fb-formula').textContent = currentTargetChord.formula;
+                document.getElementById('fb-notes').textContent = currentTargetChord.noteNames.join(' - ');
+                document.getElementById('fb-diagram-label').textContent = currentTargetChord.fullSymbol;
+                document.getElementById('fb-diagram-svg').innerHTML = generateMiniDiagramSVG(currentTargetChord.frets);
+
+                updateHUD();
+                fbPanel.classList.remove('hidden');
+
+                // Update next button text if last question or out of lives
+                const nextBtn = document.getElementById('btn-next-question');
+                if (lives <= 0 || currentQuestionIdx + 1 >= activeLevel.questionsCount) {
+                    nextBtn.innerHTML = `<span>Ver Resultados</span> <i class="fa-solid fa-flag-checkered"></i>`;
+                } else {
+                    nextBtn.innerHTML = `<span>Siguiente</span> <i class="fa-solid fa-arrow-right"></i>`;
+                }
+            }
+
+            function nextQuestion() {
+                if (lives <= 0 || currentQuestionIdx + 1 >= activeLevel.questionsCount) {
+                    finishLevel();
+                    return;
+                }
+                currentQuestionIdx++;
+                loadQuestion();
+            }
+
+            function finishLevel() {
+                document.getElementById('hud-progress-fill').style.width = '100%';
+                const accuracy = Math.round((correctCount / activeLevel.questionsCount) * 100);
+                const passed = lives > 0 && accuracy >= 60;
+
+                let starsEarned = 0;
+                if (passed) {
+                    if (accuracy >= 90 && lives === 3) starsEarned = 3;
+                    else if (accuracy >= 75) starsEarned = 2;
+                    else starsEarned = 1;
+                }
+
+                if (passed) {
+                    const prevStars = saveData.stars[activeLevel.id] || 0;
+                    if (starsEarned > prevStars) {
+                        saveData.stars[activeLevel.id] = starsEarned;
+                    }
+                    if (activeLevel.id >= saveData.unlockedLevel && activeLevel.id < LEVELS.length) {
+                        saveData.unlockedLevel = activeLevel.id + 1;
+                    }
+                    saveData.xp += sessionXP;
+                    persistSave();
+                }
+
+                // Populate Summary View
+                const iconBox = document.getElementById('summary-badge-icon');
+                const subEl = document.getElementById('summary-subtitle');
+                const titleEl = document.getElementById('summary-title');
+                const nextLvlBtn = document.getElementById('summary-next-btn');
+
+                if (passed) {
+                    iconBox.className = 'w-20 h-20 mx-auto rounded-2xl bg-amber-500/15 border border-amber-500/40 flex items-center justify-center text-4xl text-amber-400 shadow-lg';
+                    iconBox.innerHTML = '<i class="fa-solid fa-trophy"></i>';
+                    subEl.textContent = `Nivel ${activeLevel.id} Superado`;
+                    subEl.className = 'text-xs font-mono uppercase tracking-widest text-emerald-400 font-bold';
+                    titleEl.textContent = starsEarned === 3 ? '¡Oído Absoluto de Estudio!' : '¡Nivel Completado!';
+                    nextLvlBtn.classList.toggle('hidden', activeLevel.id >= LEVELS.length);
+                } else {
+                    iconBox.className = 'w-20 h-20 mx-auto rounded-2xl bg-rose-500/15 border border-rose-500/40 flex items-center justify-center text-4xl text-rose-400 shadow-lg';
+                    iconBox.innerHTML = '<i class="fa-solid fa-heart-crack"></i>';
+                    subEl.textContent = lives <= 0 ? 'Sin vidas restantes' : 'Precisión menor al 60%';
+                    subEl.className = 'text-xs font-mono uppercase tracking-widest text-rose-400 font-bold';
+                    titleEl.textContent = '¡Sigue entrenando tu oído!';
+                    nextLvlBtn.classList.add('hidden');
+                }
+
+                document.getElementById('summary-stars').innerHTML = [1, 2, 3].map(s =>
+                    `<i class="fa-solid fa-star ${s <= starsEarned ? 'text-amber-400 drop-shadow' : 'text-zinc-800'}"></i>`
+                ).join('');
+
+                document.getElementById('summary-accuracy').textContent = `${accuracy}%`;
+                document.getElementById('summary-streak').textContent = maxCombo;
+                document.getElementById('summary-xp').textContent = passed ? `+${sessionXP}` : '0';
+
+                switchView('view-summary');
+            }
+
+            function retryLevel() {
+                if (activeLevel) startLevel(activeLevel.id);
+            }
+
+            function playNextLevelFromSummary() {
+                if (activeLevel && activeLevel.id < LEVELS.length) {
+                    startLevel(activeLevel.id + 1);
+                } else {
+                    showLevelMap();
+                }
+            }
+
+            // Keyboard Shortcuts (1-6 to select option, R to replay, Enter/Space for Next)
+            function bindKeyboardShortcuts() {
+                window.addEventListener('keydown', (e) => {
+                    const gameplayVisible = !document.getElementById('view-gameplay').classList.contains('hidden');
+                    if (!gameplayVisible) return;
+
+                    if (e.key >= '1' && e.key <= '6') {
+                        const idx = parseInt(e.key, 10) - 1;
+                        if (!answered && currentOptions[idx]) {
+                            handleAnswer(currentOptions[idx].id);
+                        }
+                    } else if (e.key.toLowerCase() === 'r') {
+                        playTargetChord('strum');
+                    } else if (e.key.toLowerCase() === 'a') {
+                        playTargetChord('arpeggio');
+                    } else if ((e.key === 'Enter' || e.key === ' ') && answered) {
+                        e.preventDefault();
+                        nextQuestion();
+                    }
+                });
+            }
+
+            function init() {
+                loadSave();
+                renderLevelMap();
+                bindKeyboardShortcuts();
+            }
+
+            return {
+                init,
+                showLevelMap,
+                startLevel,
+                startNextAvailableLevel,
+                toggleSandboxUnlock,
+                playTargetChord,
+                playReferencePitch,
+                playWrongChoiceChord,
+                handleAnswer,
+                nextQuestion,
+                retryLevel,
+                playNextLevelFromSummary
+            };
+        })();
+
+        function showToast(msg) {
+            const banner = document.getElementById('toast-banner');
+            document.getElementById('toast-text').textContent = msg;
+            banner.classList.remove('translate-y-24', 'opacity-0');
+            clearTimeout(window._cqToastTimer);
+            window._cqToastTimer = setTimeout(() => {
+                banner.classList.add('translate-y-24', 'opacity-0');
+            }, 2400);
+        }
+
+        window.addEventListener('DOMContentLoaded', () => {
+            Game.init();
+        });
+    </script>
+</body>
+</html>
